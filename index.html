@@ -583,7 +583,7 @@ function nudgesHtml(count){
   if (!myName()) h += '<div class="nudge" role="status"><span>Scegli il tuo nickname: gli altri membri lo vedranno accanto ai caffè e alle estrazioni che condividi.</span><button class="btn" data-act="settings">Imposta</button></div>';
   if (S.isAdmin){ const n = pendingPairs().length; if (n) h += '<div class="nudge" role="status"><span>' + n + (n === 1 ? " possibile doppione" : " possibili doppioni") + ' nel catalogo da controllare.</span><button class="btn" data-act="duplicates">Controlla</button></div>'; }
   if (!S.grinders.size) h += '<div class="nudge" role="status"><span>Aggiungi il tuo macinino per registrare la macinatura delle estrazioni.</span><button class="btn" data-act="new-grinder">+ Macinino</button></div>';
-  return h + backupNudgeHtml(count);
+  return h;
 }
 
 function renderLibrary(){
@@ -2435,16 +2435,7 @@ async function logout(){
 }
 
 /* ---------- backup: esporta / importa ---------- */
-const BACKUP_EVERY_DAYS = 14;
 const lastBackup = () => meta().lastBackup || null;
-function backupNudgeHtml(count){
-  if (!count || !session) return "";
-  const lb = lastBackup();
-  const days = lb ? daysBetween(lb, new Date()) : null;
-  if (days != null && days < BACKUP_EVERY_DAYS) return "";
-  const txt = lb ? "Ultimo backup " + (days === 1 ? "ieri" : days + " giorni fa") : "Non hai ancora fatto un backup";
-  return '<div class="nudge" role="status"><span>' + txt + '. L\'archivio online non ha copie automatiche: salvane una sul telefono o nel cloud.</span><button class="btn" data-act="export">Esporta ora</button></div>';
-}
 async function recordBackup(){
   try { await setMeta({lastBackup: new Date().toISOString()}); } catch {}
   render();
