@@ -244,6 +244,34 @@ textarea{min-height:110px;resize:vertical;line-height:1.45}
 .pill.pub{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 40%,transparent)}
 .share-img{width:100%;border-radius:12px;border:1px solid var(--line);display:block}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.sl-head .gmode{flex:0 0 auto;margin-left:auto;flex-wrap:nowrap;gap:4px}
+.sl-head .gmode button{flex:0 0 auto;min-height:32px;padding:3px 10px;font-size:13px}
+.sl-head .gmode + output{margin-left:10px}
+.dialbox{display:flex;justify-content:center;padding:2px 0}
+.dial{position:relative;width:min(280px,76vw);aspect-ratio:1;border-radius:50%;touch-action:none;cursor:grab;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none;--dial-face:#2f2b28;--dial-rim:#3b3632;--dial-ink:#f4efe8;--dial-knurl:#3b3632;--dial-knurl-l:#211e1b;--dial-hub:#3d3834;--dial-hub-l:#57504a}
+.dial.dragging{cursor:grabbing}
+.dial:focus{outline:none}
+.dial:focus-visible{outline:2px solid var(--accent);outline-offset:4px}
+.dial svg{position:absolute;inset:0;width:100%;height:100%;display:block}
+.dial-knob{position:absolute;inset:0;transition:transform .18s ease-out;pointer-events:none}
+.dial.dragging .dial-knob{transition:transform 50ms linear}
+.dial-face{fill:var(--dial-face);stroke:var(--dial-rim);stroke-width:2}
+.dial-tick{stroke:var(--dial-ink);stroke-linecap:round}
+.dial-num{fill:var(--dial-ink);font-family:var(--font-mono);font-weight:500;font-size:17px}
+.dial-stop{fill:var(--crema)}
+.dial-last{fill:var(--accent);stroke:var(--dial-face);stroke-width:1.5}
+.dial-knurl{fill:var(--dial-knurl)} .dial-knurl-l{stroke:var(--dial-knurl-l);stroke-width:1.8}
+.dial-hub{fill:var(--dial-hub);stroke:var(--dial-hub-l);stroke-width:1.5} .dial-cap{fill:var(--dial-hub-l)}
+.dial-bar{fill:var(--accent)}
+.dial-row{display:grid;grid-template-columns:64px minmax(0,1fr) 64px;gap:8px;align-items:center}
+.dial-row .step{width:64px;height:56px;border-radius:14px;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:22px;line-height:1}
+.dial-row .step small{font-size:11px;color:var(--muted);line-height:1.3;margin-top:2px}
+.dial-val{display:flex;flex-direction:column;align-items:center;min-width:0}
+.dial-val output{font-family:var(--font-mono);font-weight:500;font-size:40px;line-height:1.05;letter-spacing:-.02em}
+.dial-legend{display:flex;align-items:center;gap:8px}
+.dial-legend i{width:10px;height:10px;border-radius:50%;background:var(--accent);flex:0 0 auto}
+@media (prefers-color-scheme:dark){ :root:not([data-theme="light"]) .dial{--dial-face:#2c2825;--dial-rim:#4a443e;--dial-ink:#efe9e1;--dial-knurl:#4a443e;--dial-knurl-l:#2a2622;--dial-hub:#3a3531;--dial-hub-l:#554e47} }
+:root[data-theme="dark"] .dial{--dial-face:#2c2825;--dial-rim:#4a443e;--dial-ink:#efe9e1;--dial-knurl:#4a443e;--dial-knurl-l:#2a2622;--dial-hub:#3a3531;--dial-hub-l:#554e47}
 .bc-body{display:flex;flex-direction:column;gap:14px}
 .bc-body code{font-size:12px;overflow-wrap:anywhere}
 .flowchart{margin:2px 0 0;display:flex;flex-direction:column;gap:4px;--fc-w:#bba98b;--fc-f:#1f4b61;--fc-p:#3aa874;--fc-t:#d07a2c}
@@ -471,6 +499,65 @@ function defaultGrinderId(){
   const l = grinderList(); return l.length ? l[0].id : null;
 }
 const snap = (v, min, max, step) => { const n = Math.round((Math.min(max, Math.max(min, v)) - min) / step) * step + min; return Math.round(n * 10000) / 10000; };
+/* ---------- ghiera del Pietro ----------
+   Scala 0–9,8 a passi di 0,2 in un giro: numeri fissi, 0 in alto, crescenti in senso antiorario;
+   gira la manopola con la stanghetta (antiorario = più grossolana). Scelta Slider/Ghiera per utente (user_metadata.grindInput). */
+const isPietroDial = g => !!g && norm(g.model || "").split(" ").includes("pietro") && Number(g.min) === 0 && Number(g.max) === 9.8 && Number(g.step) === 0.2;
+const grindInputMode = () => meta().grindInput === "dial" ? "dial" : "slider";
+function setGrindInputMode(m){
+  if (session && session.user) session.user.user_metadata = {...(session.user.user_metadata || {}), grindInput: m};
+  setMeta({grindInput: m}).catch(() => {});
+}
+const DIAL_SIGN = -1, dialDeg = v => DIAL_SIGN * v * 36, dialFmt = v => Number(v).toFixed(1).replace(".", ",");
+const dialPt = (r, v) => { const a = dialDeg(v) * Math.PI / 180; return [(150 + r * Math.sin(a)).toFixed(1), (150 - r * Math.cos(a)).toFixed(1)]; };
+let DIAL_PARTS = null;
+function dialParts(){
+  if (DIAL_PARTS) return DIAL_PARTS;
+  let face = '<circle class="dial-face" cx="150" cy="150" r="148"/>';
+  for (let i = 0; i < 50; i++){ const major = i % 5 === 0, p = dialPt(98, i / 5), q = dialPt(major ? 117 : 109, i / 5);
+    face += '<line class="dial-tick" x1="'+p[0]+'" y1="'+p[1]+'" x2="'+q[0]+'" y2="'+q[1]+'" stroke-width="'+(major ? 2.8 : 1.5)+'"/>'; }
+  for (let i = 0; i < 10; i++){ const p = dialPt(134, i); face += '<text class="dial-num" x="'+p[0]+'" y="'+p[1]+'" text-anchor="middle" dominant-baseline="central">'+i+"</text>"; }
+  const a1 = dialPt(98, 9.86), a2 = dialPt(98, 9.94), b2 = dialPt(117, 9.94), b1 = dialPt(117, 9.86);
+  face += '<path class="dial-stop" d="M'+a1.join(" ")+" L"+a2.join(" ")+" L"+b2.join(" ")+" L"+b1.join(" ")+' Z"/>';
+  let knob = '<circle class="dial-knurl" cx="150" cy="150" r="92"/>';
+  for (let i = 0; i < 90; i++){ const a = i * Math.PI / 45, p = [150 + 92 * Math.sin(a), 150 - 92 * Math.cos(a)], q = [150 + 83 * Math.sin(a), 150 - 83 * Math.cos(a)];
+    knob += '<line class="dial-knurl-l" x1="'+p[0].toFixed(1)+'" y1="'+p[1].toFixed(1)+'" x2="'+q[0].toFixed(1)+'" y2="'+q[1].toFixed(1)+'"/>'; }
+  knob += '<circle class="dial-hub" cx="150" cy="150" r="78"/><rect class="dial-bar" x="147.5" y="54" width="5" height="44" rx="2.5"/><circle class="dial-cap" cx="150" cy="150" r="10"/>';
+  return (DIAL_PARTS = {face, knob});
+}
+const dialDiff = (v, last) => last == null ? "" : Math.abs(v - last) < 1e-9 ? "come l\u2019ultima" : (v > last ? "+" : "\u2212") + dialFmt(Math.abs(v - last)) + " sull\u2019ultima";
+function dialHtml(v, last, min, max, step){
+  const P = dialParts(), lp = last != null ? dialPt(122, last) : null;
+  return '<div class="dialbox"><div class="dial" id="bf-dial" tabindex="0" role="slider" aria-label="Macinatura, ghiera del Pietro" aria-valuemin="0" aria-valuemax="9.8" aria-valuenow="'+v+'" aria-valuetext="'+dialFmt(v)+'"'+(last != null ? ' data-last="'+last+'"' : "")+">" +
+    '<svg viewBox="0 0 300 300" aria-hidden="true">' + P.face + (lp ? '<circle class="dial-last" cx="'+lp[0]+'" cy="'+lp[1]+'" r="4.5"/>' : "") + "</svg>" +
+    '<div class="dial-knob" style="transform:rotate('+dialDeg(v)+'deg)"><svg viewBox="0 0 300 300" aria-hidden="true">'+P.knob+"</svg></div></div></div>" +
+    '<div class="dial-row"><button type="button" class="step" data-d="-1" aria-label="Più fine di '+fmtNum(step)+'">−<small>più fine</small></button>' +
+    '<div class="dial-val" aria-live="polite"><output class="num" id="bf-grind-out">'+dialFmt(v)+'</output><span class="hint" id="bf-grind-diff">'+dialDiff(v, last)+"</span></div>" +
+    '<button type="button" class="step" data-d="1" aria-label="Più grossolana di '+fmtNum(step)+'">+<small>grossolana</small></button></div>' +
+    '<input type="range" id="bf-grind" min="'+min+'" max="'+max+'" step="'+step+'" value="'+v+'" hidden>' +
+    (last != null ? '<p class="hint dial-legend"><i aria-hidden="true"></i>Ultima estrazione con questo macinino: '+dialFmt(last)+"</p>" : "");
+}
+/* click secco a ogni scatto (Web Audio, nessun file) + vibrazione dove c'è */
+const dialAudio = {ctx: null, buf: null};
+function dialClick(){
+  try { navigator.vibrate && navigator.vibrate(4); } catch {}
+  try {
+    if (!dialAudio.ctx){ const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return; dialAudio.ctx = new AC(); }
+    const ctx = dialAudio.ctx; if (ctx.state === "suspended") ctx.resume();
+    if (!dialAudio.buf){
+      const n = Math.floor(ctx.sampleRate * 0.007); dialAudio.buf = ctx.createBuffer(1, n, ctx.sampleRate);
+      const d = dialAudio.buf.getChannelData(0); for (let i = 0; i < n; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / n, 8);
+    }
+    const t = ctx.currentTime, src = ctx.createBufferSource(), f = ctx.createBiquadFilter(), g = ctx.createGain();
+    src.buffer = dialAudio.buf; f.type = "bandpass"; f.frequency.value = 3400; f.Q.value = 0.9; g.gain.value = 1.1;
+    src.connect(f); f.connect(g); g.connect(ctx.destination); src.start(t);
+    const o = ctx.createOscillator(), og = ctx.createGain();
+    o.frequency.value = 1500; og.gain.setValueAtTime(0.12, t); og.gain.exponentialRampToValueAtTime(0.0001, t + 0.005);
+    o.connect(og); og.connect(ctx.destination); o.start(t); o.stop(t + 0.006);
+  } catch {}
+}
+let dialSkipBrew = null;
+
 function grindRange(id, value){
   const g = S.grinders.get(id);
   if (g) return {min:g.min, max:g.max, step:g.step};
@@ -1425,7 +1512,7 @@ function controlHtml(k, vals, method){
     return '<div class="field"><span class="flabel">'+f.label+'</span><div class="seg" data-k="'+k+'" data-bool="1" role="radiogroup" aria-label="'+f.label+'">' +
       '<button type="button" role="radio" data-v="1" aria-checked="'+(v===true)+'">Sì</button><button type="button" role="radio" data-v="0" aria-checked="'+(v===false)+'">No</button></div></div>';
   }
-  let min = f.min, max = f.max, step = f.step, head = f.label, extra = "";
+  let min = f.min, max = f.max, step = f.step, head = f.label, extra = "", headExtra = "";
   if (f.type === "grind"){
     const list = grinderList();
     if (!vals.grinder){
@@ -1440,11 +1527,20 @@ function controlHtml(k, vals, method){
       ? '<div class="seg small" data-k="grinder" role="radiogroup" aria-label="Macinino">' +
         opts.map(([gk, l]) => '<button type="button" role="radio" data-v="'+esc(gk)+'" aria-checked="'+(vals.grinder===gk)+'">'+esc(l)+"</button>").join("") + "</div>"
       : '<p class="hint">'+esc(opts[0][1])+"</p>";
+    if (isPietroDial(S.grinders.get(vals.grinder))){
+      const mode = grindInputMode();
+      headExtra = '<div class="seg small gmode" role="radiogroup" aria-label="Selettore della macinatura"><button type="button" role="radio" data-gm="slider" aria-checked="'+(mode !== "dial")+'">Slider</button><button type="button" role="radio" data-gm="dial" aria-checked="'+(mode === "dial")+'">Ghiera</button></div>';
+      if (mode === "dial"){
+        const gv = snap(v == null ? min : v, min, max, step);
+        const lb = S.brews.find(x => x.id !== dialSkipBrew && x.method === method && x.params && x.params.grinder === vals.grinder && x.params.grind != null);
+        return '<div class="field sl" data-k="grind"><div class="sl-head"><span class="flabel">Macinatura</span>'+headExtra+"</div>" + extra + dialHtml(gv, lb ? snap(lb.params.grind, min, max, step) : null, min, max, step) + "</div>";
+      }
+    }
   }
   const val = v == null ? min : v;
   const mid = f.type === "grind" ? '<div class="scale"><span>'+fmtNum(min)+' fine</span><span>'+fmtNum(max)+' grossolana</span></div>' : "";
   return '<div class="field sl" data-k="'+k+'">' +
-    '<div class="sl-head"><label for="'+id+'">'+head+'</label><output class="num" id="'+id+'-out">'+valueOut(k, val)+"</output></div>" + extra +
+    '<div class="sl-head"><label for="'+id+'">'+head+'</label>'+headExtra+'<output class="num" id="'+id+'-out">'+valueOut(k, val)+"</output></div>" + extra +
     '<div class="sl-row"><button type="button" class="step" data-d="-1" aria-label="Diminuisci '+esc(head)+'">−</button>' +
     '<input type="range" id="'+id+'" min="'+min+'" max="'+max+'" step="'+step+'" value="'+val+'">' +
     '<button type="button" class="step" data-d="1" aria-label="Aumenta '+esc(head)+'">+</button></div>' + mid + "</div>";
@@ -1458,6 +1554,7 @@ function brewSheet(coffee, b){
   let rating = b ? (b.rating || 0) : 0;
   let vals = b ? {...(b.params || {})} : methodDefaults(method);
   let bloomLinked = isNew;
+  dialSkipBrew = b ? b.id : null;
   const aromas = new Set(sortAromas(b?.aromas));
   const methodKeys = Object.keys(METHODS).concat(METHODS[method] ? [] : [method]);
 
@@ -1533,11 +1630,52 @@ function brewSheet(coffee, b){
       if (fieldsOf(method).includes(ok)) setVal(ok, snap(v * methodRatio(method), F.min, F.max, F.step));
     }
     if (k === "bloomWater" && fromInput) bloomLinked = false;
+    if (k === "grind") syncDial(v);
     updateCalc();
+  }
+  function syncDial(v){
+    const d = $("#bf-dial"); if (!d) return;
+    const knob = d.querySelector(".dial-knob"), before = Number(d.getAttribute("aria-valuenow"));
+    knob.style.transform = "rotate(" + dialDeg(v) + "deg)";
+    d.setAttribute("aria-valuenow", v); d.setAttribute("aria-valuetext", dialFmt(v));
+    const out = $("#bf-grind-out"); if (out) out.textContent = dialFmt(v);
+    const diff = $("#bf-grind-diff"); if (diff) diff.textContent = dialDiff(v, d.dataset.last != null ? Number(d.dataset.last) : null);
+    if (before !== v) dialClick();
   }
   drawPrefill(); drawFields(); drawDefs();
 
   const fieldsEl = $("#bf-fields");
+  /* ghiera: trascinamento (anche fuori dal cerchio grazie alla cattura del puntatore) e tastiera */
+  let drag = null;
+  const dialStep = () => { const r = $("#bf-grind"); return {min: Number(r.min), max: Number(r.max), step: Number(r.step)}; };
+  fieldsEl.addEventListener("pointerdown", e => {
+    const d = e.target.closest(".dial"); if (!d) return;
+    e.preventDefault(); d.focus({preventScroll: true});
+    const r = d.getBoundingClientRect(), ox = r.left + r.width / 2, oy = r.top + r.height / 2;
+    drag = {ox, oy, last: Math.atan2(e.clientX - ox, oy - e.clientY), total: 0, start: vals.grind == null ? 0 : vals.grind};
+    try { d.setPointerCapture(e.pointerId); } catch {}
+    d.classList.add("dragging");
+  });
+  fieldsEl.addEventListener("pointermove", e => {
+    if (!drag) return;
+    const a = Math.atan2(e.clientX - drag.ox, drag.oy - e.clientY);
+    let da = a - drag.last; if (da > Math.PI) da -= 2 * Math.PI; if (da < -Math.PI) da += 2 * Math.PI;
+    drag.last = a; drag.total += da * 180 / Math.PI;
+    const G = dialStep(), nv = snap(drag.start + drag.total / (36 * DIAL_SIGN), G.min, G.max, G.step);
+    if (nv !== vals.grind) setVal("grind", nv);
+  });
+  const endDrag = () => { if (!drag) return; drag = null; const d = $("#bf-dial"); if (d) d.classList.remove("dragging"); };
+  fieldsEl.addEventListener("pointerup", endDrag);
+  fieldsEl.addEventListener("pointercancel", endDrag);
+  fieldsEl.addEventListener("keydown", e => {
+    if (!e.target.closest || !e.target.closest(".dial")) return;
+    const G = dialStep(), cur = vals.grind == null ? G.min : vals.grind;
+    const d = {ArrowRight: G.step, ArrowUp: G.step, ArrowLeft: -G.step, ArrowDown: -G.step, PageUp: 1, PageDown: -1}[e.key];
+    let nv = null;
+    if (d) nv = cur + d; else if (e.key === "Home") nv = G.min; else if (e.key === "End") nv = G.max;
+    if (nv == null) return;
+    e.preventDefault(); setVal("grind", snap(nv, G.min, G.max, G.step));
+  });
   fieldsEl.addEventListener("input", e => {
     const r = e.target; if (r.type !== "range") return;
     const k = r.closest("[data-k]").dataset.k, f = fieldDef(method, k);
@@ -1551,6 +1689,11 @@ function brewSheet(coffee, b){
     }
     if (e.target.closest("[data-addgrinder]")){
       grinderSheet(null, g => { if (!g) return; vals.grinder = g.id; vals.grind = defaultGrind(method, g.id); drawFields(); });
+      return;
+    }
+    const gm = e.target.closest("[data-gm]");
+    if (gm){
+      if (grindInputMode() !== gm.dataset.gm){ setGrindInputMode(gm.dataset.gm); drawFields(); const t = $('#bf-fields [data-gm="'+gm.dataset.gm+'"]'); if (t) t.focus(); }
       return;
     }
     const st = e.target.closest(".step");
